@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#a30f3d"><title>FAST VIDEO COMPRESSOR</title>
+<style>
+:root{--r:#a30f3d;--ink:#26171d;--muted:#796970;--line:#f0dce2;--bg:#fff7f9;--soft:#fff0f4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+header{background:linear-gradient(140deg,#7f0b2d,#bd1749);color:white;padding:24px 18px;border-radius:0 0 25px 25px}
+.wrap{width:min(100% - 28px,620px);margin:auto}.brand{display:flex;align-items:center;gap:12px}.logo{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:white;color:var(--r);font-size:25px;font-weight:900}
+h1{font-size:19px;margin:0}.brand p{font-size:12px;margin:5px 0 0;opacity:.85}main{padding:18px 0 35px}.card{background:white;border:1px solid var(--line);border-radius:19px;padding:17px;margin-bottom:14px;box-shadow:0 5px 18px #76102a0a}
+h2{font-size:16px;margin:0 0 13px}.sub{font-size:12px;color:var(--muted);line-height:1.55}
+.picker{display:block;border:2px dashed #e6a4b7;background:#fffafb;border-radius:16px;padding:25px 14px;text-align:center;cursor:pointer}.picker b{display:block;color:var(--r);margin:7px 0 4px}.picker span{font-size:12px;color:var(--muted)}.symbol{font-size:30px;color:var(--r)}
+input{display:none}#selected{display:none;margin-top:12px;background:var(--soft);border-radius:12px;padding:12px;font-size:13px;overflow-wrap:anywhere}
+video{display:none;width:100%;max-height:245px;background:#16070c;border-radius:13px;margin-top:12px}
+.btn{width:100%;border:0;border-radius:13px;padding:14px;font-size:15px;font-weight:800;cursor:pointer;background:var(--r);color:white}.btn:disabled{opacity:.45}.alt{background:#fff0f4;color:var(--r);border:1px solid #efc3d0}
+#status,#result{display:none}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px}.bar{height:11px;background:#f5e4e9;border-radius:20px;overflow:hidden;margin:12px 0}.bar div{height:100%;width:0;background:linear-gradient(90deg,#9f1239,#fb7185)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}.stat{background:#fff7f9;border-radius:12px;padding:12px}.stat small{display:block;color:var(--muted);font-size:11px}.stat b{display:block;margin-top:4px;font-size:16px}
+#save{display:block;text-decoration:none;text-align:center;margin-top:13px}.notice{padding:12px;border:1px solid #f1dfb8;background:#fff9eb;color:#6b5019;border-radius:12px;font-size:12px;line-height:1.55}
+#error{display:none;margin-top:11px;padding:11px;background:#fff0f0;border:1px solid #f3c6c6;border-radius:11px;color:#922b2b;font-size:12px;line-height:1.5}footer{text-align:center;color:var(--muted);font-size:11px;padding:0 14px 25px}
+</style></head>
+<body>
+<header><div class="wrap brand"><div class="logo">▶</div><div><h1>FAST VIDEO COMPRESSOR</h1><p>Simple · Fast · On-device compression</p></div></div></header>
+<main class="wrap">
+<section class="card"><h2>Select your video</h2>
+<label class="picker" for="file"><div class="symbol">＋</div><b>Choose Video</b><span>Select a video from your phone gallery</span></label>
+<input id="file" type="file" accept="video/*"><div id="selected"></div><video id="preview" controls playsinline></video><div id="error"></div></section>
+<section class="card"><h2>Ready to compress?</h2><p class="sub">Tap Convert. Balanced compression starts automatically. Your original video stays unchanged.</p><button class="btn" id="convert" disabled>Convert &amp; Compress</button></section>
+<section class="card" id="status"><h2>Compressing video</h2><div class="row"><span id="statusText">Preparing…</span><b id="percent">0%</b></div><div class="bar"><div id="fill"></div></div><p class="sub" id="detail">Keep this page open during compression.</p><button class="btn alt" id="cancel">Cancel</button></section>
+<section class="card" id="result"><h2>Compression complete</h2><div class="stats"><div class="stat"><small>Original size</small><b id="old">—</b></div><div class="stat"><small>Compressed size</small><b id="new">—</b></div><div class="stat"><small>Space saved</small><b id="saved">—</b></div><div class="stat"><small>Reduction</small><b id="percentSaved">—</b></div></div><video id="output" controls playsinline style="display:block"></video><a id="save" class="btn" download="fast-video-compressed.mp4">Save Compressed Video</a><p class="sub">Your original video has not been changed.</p></section>
+<section class="card"><h2>Important</h2><div class="notice">Video is processed locally on your device and is not uploaded to our server. An internet connection is needed to load the free compression engine on first use. Large videos require sufficient phone memory and storage. Browser downloads usually go to Downloads; Gallery behaviour depends on your browser or Android app wrapper.</div></section>
+</main><footer>FAST VIDEO COMPRESSOR · Your video stays on your device</footer>
+<script type="module">
+import {FFmpeg} from 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
+import {toBlobURL} from 'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js';
+const $=id=>document.getElementById(id);let file=null,sourceURL=null,outURL=null,engine=null,loading=null,cancelled=false;
+const size=n=>{let u=['B','KB','MB','GB'],i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(i?2:0)+' '+u[i]};
+function error(t){$('error').textContent=t;$('error').style.display='block'}
+function clearError(){$('error').style.display='none'}
+function clearResult(){if(outURL)URL.revokeObjectURL(outURL);outURL=null;$('result').style.display='none'}
+async function getEngine(){
+ if(engine?.loaded)return engine;if(loading)return loading;
+ loading=(async()=>{let f=new FFmpeg();f.on('progress',({progress})=>{if(!cancelled){let p=Math.max(1,Math.min(99,Math.round(progress*100)));$('percent').textContent=p+'%';$('fill').style.width=p+'%';$('statusText').textContent='Compressing video…'}});
+ const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
+ $('detail').textContent='Downloading the free compression engine for first use…';
+ await f.load({coreURL:await toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')});engine=f;return f})();
+ try{return await loading}catch(e){loading=null;throw e}
+}
+$('file').addEventListener('change',()=>{let f=$('file').files?.[0];if(!f)return;if(!f.type.startsWith('video/')){error('Please select a video file.');return}
+ file=f;clearError();clearResult();if(sourceURL)URL.revokeObjectURL(sourceURL);sourceURL=URL.createObjectURL(f);$('preview').src=sourceURL;$('preview').style.display='block';$('selected').style.display='block';$('selected').textContent=f.name+' · '+size(f.size);$('convert').disabled=false});
+$('cancel').onclick=async()=>{cancelled=true;if(engine){try{await engine.terminate()}catch{}engine=null;loading=null}$('status').style.display='none';$('convert').disabled=!file};
+$('convert').onclick=async()=>{
+ if(!file)return;cancelled=false;clearError();clearResult();$('convert').disabled=true;$('status').style.display='block';$('percent').textContent='0%';$('fill').style.width='0%';$('statusText').textContent='Preparing…';
+ let inName='input-video',outName='fast-video-compressed.mp4';
+ try{
+  let f=await getEngine();if(cancelled)return;
+  let ext=(file.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';inName='input.'+ext;
+  $('detail').textContent='Reading selected video…';await f.writeFile(inName,new Uint8Array(await file.arrayBuffer()));if(cancelled)return;
+  let v=document.createElement('video');v.preload='metadata';let temp=URL.createObjectURL(file);
+  let dim=await new Promise((resolve,reject)=>{v.onloadedmetadata=()=>resolve({w:v.videoWidth,h:v.videoHeight});v.onerror=()=>reject(Error('Cannot read this video format.'));v.src=temp});URL.revokeObjectURL(temp);
+  let h=Math.min(720,dim.h||720),oh=Math.max(2,Math.round(h/2)*2),ow=Math.max(2,Math.round((dim.w||1280)*oh/(dim.h||720)/2)*2);
+  $('detail').textContent='MP4 · H.264 · '+ow+' × '+oh+' · Balanced quality';
+  let code=await f.exec(['-i',inName,'-map','0:v:0','-map','0:a?','-vf',`scale=${ow}:${oh}`,'-c:v','libx264','-preset','veryfast','-crf','28','-pix_fmt','yuv420p','-c:a','aac','-b:a','96k','-movflags','+faststart','-y',outName]);
+  if(cancelled)return;if(code!==0)throw Error('Compression failed. This video may use an unsupported codec or be too large for this phone.');
+  let data=await f.readFile(outName);if(!data?.length)throw Error('No compressed video was created.');
+  let blob=new Blob([data],{type:'video/mp4'});outURL=URL.createObjectURL(blob);$('output').src=outURL;$('save').href=outURL;$('save').download='fast-video-compressed.mp4';
+  let d=file.size-blob.size;$('old').textContent=size(file.size);$('new').textContent=size(blob.size);$('saved').textContent=d>=0?size(d):size(-d)+' larger';$('percentSaved').textContent=(d/file.size*100).toFixed(1)+'%';
+  $('status').style.display='none';$('result').style.display='block';$('percent').textContent='100%';$('fill').style.width='100%';
+  try{await f.deleteFile(inName);await f.deleteFile(outName)}catch{}
+ }catch(e){if(!cancelled)error(e.message||'Compression could not be completed.');$('status').style.display='none'}
+ finally{if(!cancelled)$('convert').disabled=!file}
+};
+</script></body></html>
